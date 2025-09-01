@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Questionnaire — Camping Saint-Malo</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    :root {
+      --bg-darken: rgba(0,0,0,.22);
+      --ink:#1f2937; --accent:#2563eb;
+      --ok:#16a34a; --err:#dc2626;
+      --bd: rgba(255,255,255,.35);
+      --card-bg: rgba(255,255,255,.45);
+      --card-bg-strong: rgba(255,255,255,.40);
+      --star:#fbbf24; --star-empty:#d1d5db;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;color:var(--ink);
+      font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+      background:url("camping.jpg") no-repeat center center fixed;
+      background-size:cover;
+    }
+    body::before{content:"";position:fixed;inset:0;background:var(--bg-darken);pointer-events:none;z-index:0}
+    .wrap{max-width:860px;margin:32px auto;padding:0 16px;position:relative;z-index:1}
+    .glass{background:var(--card-bg);border:1px solid var(--bd);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.12);backdrop-filter: blur(12px);-webkit-backdrop-filter: blur(12px);padding:20px}
+    h1{font-size:24px;margin:0 0 8px}
+    h2{font-size:20px;margin:24px 0 12px}
+    textarea{min-height:90px;resize:vertical}
+    .row{display:grid;gap:12px}
+    @media (min-width:700px){ .row.cols-2{grid-template-columns:1fr 1fr} }
+    .actions{display:flex;gap:12px;margin-top:18px;flex-wrap:wrap}
+    button{cursor:pointer;border:1px solid transparent;border-radius:12px;padding:10px 16px;font-weight:700}
+    .primary{background:var(--accent);color:#fff}
+    .ghost{background:#fff;border:1px solid #e5e7eb;color:#1f2937}
+    .review{background:var(--card-bg);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+    .stars{display:inline-flex;gap:2px}
+    .star{position:relative;font-size:18px;color:var(--star-empty)}
+    .star::before{content:'★'}
+    .star::after{content:'★';color:var(--star);position:absolute;left:0;top:0;width:var(--w,0%);overflow:hidden}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="glass">
+      <h1>Questionnaire — Camping à Saint-Malo</h1>
+      <form id="form">
+        <div class="row cols-2">
+          <div><label>Prénom <input id="prenom" required></label></div>
+          <div><label>Nom <input id="nom" required></label></div>
+        </div>
+        <div class="row cols-2">
+          <div><label>Début du séjour <input id="debut" type="date" required></label></div>
+          <div><label>Fin du séjour <input id="fin" type="date" required></label></div>
+        </div>
+        <div class="row cols-2">
+          <div><label>Note du lieu
+            <select id="noteLieu" required><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+          </label></div>
+          <div><label>Note de l’accueil
+            <select id="noteAccueil" required><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+          </label></div>
+        </div>
+        <label>Avis sur le lieu <textarea id="avisLieu"></textarea></label>
+        <label>Avis sur l’accueil <textarea id="avisAccueil"></textarea></label>
+        <div class="actions">
+          <button class="primary" type="submit">Ajouter la réponse</button>
+          <button id="btnCsv" type="button" class="ghost">Exporter en CSV</button>
+        </div>
+        <div id="msg"></div>
+      </form>
+    </div>
+    <div class="reviews">
+      <h2>Avis des visiteurs <span id="countBadge"></span></h2>
+      <div id="reviewsList"></div>
+    </div>
+  </div>
+
+<script>
+  const SCRIPT_URL = "/api/gas";
+
+  const $ = s => document.querySelector(s);
+  const form = $('#form'), msg = $('#msg'), reviewsList = $('#reviewsList'), countBadge = $('#countBadge'), btnCsv = $('#btnCsv');
+
+  function showMessage(t){ msg.textContent=t; }
+
+  function formToRecord(){
+    return {
+      prenom: $('#prenom').value,
+      nom: $('#nom').value,
+      debut_sejour: $('#debut').value,
+      fin_sejour: $('#fin').value,
+      note_lieu: $('#noteLieu').value,
+      note_accueil: $('#noteAccueil').value,
+      avis_lieu: $('#avisLieu').value,
+      avis_accueil: $('#avisAccueil').value,
+      ameliorations:""
+    };
+  }
+
+  async function apiList(){ return await (await fetch(SCRIPT_URL)).json(); }
+  async function apiAdd(rec){ await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(rec)}); }
+
+  function starHTML(avg){ let h='<span class="stars">'; for(let i=1;i<=5;i++){ const p=Math.min(Math.max(avg-(i-1),0),1); h+=`<span class="star" style="--w:${p*100}%"></span>` } return h+'</span>'+avg.toFixed(1)+'/5'; }
+
+  function renderReviews(rows){
+    countBadge.textContent = `(${rows.length})`;
+    reviewsList.innerHTML = rows.map(r=>{
+      const avg=((+r.note_lieu||0)+(+r.note_accueil||0))/2;
+      return `<div class="review">
+        <div><strong>Note :</strong> ${starHTML(avg)}</div>
+        <div>${r.prenom} ${r.nom}</div>
+        <div><strong>Lieu :</strong> ${r.avis_lieu}</div>
+        <div><strong>Accueil :</strong> ${r.avis_accueil}</div>
+      </div>`;
+    }).join("");
+  }
+
+  form.addEventListener("submit", async e=>{
+    e.preventDefault();
+    try{ await apiAdd(formToRecord()); showMessage("Réponse enregistrée ✅"); renderReviews(await apiList()); }
+    catch(err){ showMessage("Erreur: "+err); }
+  });
+
+  btnCsv.addEventListener("click", async ()=>{
+    const rows=await apiList();
+    const headers=['horodatage','prenom','nom','debut_sejour','fin_sejour','note_lieu','note_accueil','avis_lieu','avis_accueil','ameliorations'];
+    const csv=[headers.join(',')];
+    rows.forEach(r=>csv.push(headers.map(h=>`"${(r[h]??'').toString().replace(/"/g,'""')}"`).join(',')));
+    const blob=new Blob([csv.join("\\n")],{type:"text/csv"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a"); a.href=url; a.download="reponses_camping.csv"; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  (async()=>{ renderReviews(await apiList()); })();
+</script>
+</body>
+</html>
